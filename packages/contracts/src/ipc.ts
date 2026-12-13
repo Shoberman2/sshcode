@@ -1154,6 +1154,7 @@ export const SystemSettingsPaneSchema = Schema.Literals(["full-disk-access"]);
 export type SystemSettingsPane = typeof SystemSettingsPaneSchema.Type;
 
 export const DesktopNotification = Schema.Struct({
+  chatQuestion: Schema.optionalKey(Schema.Boolean),
   id: TrimmedNonEmptyString,
   tag: TrimmedNonEmptyString,
   title: Schema.String,

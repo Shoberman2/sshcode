@@ -13,6 +13,7 @@ interface TestNotification extends NodeEvents.EventEmitter {
 
 const native = vi.hoisted(() => ({
   create: vi.fn(),
+  choose: vi.fn(),
   supported: vi.fn(() => true),
   getFocusedWindow: vi.fn(() => null as object | null),
   isDestroyed: vi.fn(() => false),
@@ -26,6 +27,7 @@ const native = vi.hoisted(() => ({
   showEvent: "show",
 }));
 vi.mock("electron", () => ({
+  dialog: { showMessageBox: native.choose },
   app: {
     on: (event: string, listener: () => void) => native.listeners.set(event, listener),
     removeListener: (event: string) => native.listeners.delete(event),
@@ -327,4 +329,25 @@ it.effect.each(["browser-window-focus", "before-quit", "disposal"])(
         }),
       ),
     ),
+);
+
+it.effect("offers Windows choices from one current chat notification and ignores superseded answers", () =>
+  withHandlers((show) => Effect.promise(async () => {
+    const first = Promise.withResolvers<{response:number}>();
+    native.choose.mockReturnValueOnce(first.promise).mockResolvedValueOnce({response:1});
+    await show(event, {...notification, chatQuestion:true});
+    native.instances[0]!.emit("click");
+    native.instances[0]!.emit("close");
+    expect(native.choose).toHaveBeenCalledWith(expect.objectContaining({
+      buttons:[...notification.actions, "Open chat", "Cancel"], defaultId:3, cancelId:3,
+    }));
+    await show(event, {...notification, id:"new", chatQuestion:true});
+    first.resolve({response:0});
+    await first.promise;
+    expect(native.webContents.send).not.toHaveBeenCalled();
+    native.instances[1]!.emit("click");
+    await Promise.resolve();
+    expect(native.webContents.send).toHaveBeenCalledExactlyOnceWith("desktop:notification-response",{id:"new",type:"action",actionIndex:1});
+    expect(native.focus).not.toHaveBeenCalled();
+  }), "win32"),
 );

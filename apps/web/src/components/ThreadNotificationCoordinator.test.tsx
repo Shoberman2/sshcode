@@ -271,7 +271,7 @@ beforeEach(() => {
   state.respondToUserInput.mockResolvedValue({ _tag: "Success" });
   state.showNative.mockResolvedValue(true);
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
-  vi.stubGlobal("window", Object.assign(new EventTarget(), { focus: vi.fn() }));
+  vi.stubGlobal("window", Object.assign(new EventTarget(), { focus: vi.fn(), localStorage: {getItem:vi.fn(()=>null)} }));
   vi.stubGlobal("document", {
     get visibilityState() {
       return state.visible;
@@ -971,5 +971,49 @@ describe("mac notification responses", () => {
     state.completedAt = "2026-09-13T10:01:00.000Z";
     await render();
     expect(state.add).toHaveBeenCalledOnce();
+  });
+});
+
+describe("opt-in chat question notifications", () => {
+  it.each(["darwin","win32"])("only notifies the selected chat when global alerts are off on %s", async platform => {
+    enableNative(platform);
+    state.mode = "off";
+    state.inApp = false;
+    vi.mocked(window.localStorage.getItem).mockReturnValue(JSON.stringify([JSON.stringify(["env-1","thread-1"])]));
+    await render();
+    state.input = true;
+    await render();
+    expect(state.showNative).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+      chatQuestion:true, body:question.question,actions:["First choice (Recommended)", "Second choice", "Third choice"]
+    }));
+    await nativeResponse({type:"action",actionIndex:1});
+    expect(state.respondToUserInput).toHaveBeenCalledOnce();
+    expect(state.navigate).not.toHaveBeenCalled();
+    state.input=false;
+    await complete();
+    expect(state.showNative).toHaveBeenCalledOnce();
+  });
+  it.each(["other-chat","other-machine","secret","approval","snoozed"])("does not expose %s via opt-in alerts", async condition=>{
+    enableNative();
+    state.mode="off";
+    state.inApp=false;
+    vi.mocked(window.localStorage.getItem).mockReturnValue(JSON.stringify([JSON.stringify([condition==="other-machine"?"env-2":"env-1",condition==="other-chat"?"other":"thread-1"])]));
+    await render();
+    state.input=condition!=="approval";
+    state.approval=condition==="approval";
+    if(condition==="secret") state.inputRequestId="turn-item:secret-request:example";
+    if(condition==="snoozed") state.snoozedUntil="2099-01-01T00:00:00Z";
+    await render();
+    expect(state.showNative).not.toHaveBeenCalled();
+    expect(state.notification).not.toHaveBeenCalled();
+  });
+  it("dismisses an outstanding alert when the question resolves elsewhere",async()=>{
+    enableNative();
+    state.mode="off";
+    vi.mocked(window.localStorage.getItem).mockReturnValue(JSON.stringify([JSON.stringify(["env-1","thread-1"])]));
+    await render(); state.input=true; await render();
+    state.input=false; await render();
+    expect(state.closeNative).toHaveBeenCalledOnce();
+    expect(state.nativeListeners.size).toBe(0);
   });
 });

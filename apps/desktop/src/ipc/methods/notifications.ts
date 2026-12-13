@@ -52,10 +52,11 @@ export const installNotifications = Effect.fn("desktop.ipc.installNotifications"
       result: Schema.Boolean,
       handler: (input, event) =>
         Effect.promise(async () => {
-          if (platform !== "darwin" || !Electron.Notification.isSupported() || !event) return false;
+          const windowsQuestion = platform === "win32" && input.chatQuestion === true;
+          if ((platform !== "darwin" && !windowsQuestion) || !Electron.Notification.isSupported() || !event) return false;
           const window = senderWindow(event);
           if (!window || Electron.BrowserWindow.getFocusedWindow()) return false;
-          const tag = `${event.sender.id}:${input.tag}`;
+          const tag = input.chatQuestion ? `question:${input.tag}` : `${event.sender.id}:${input.tag}`;
           pending.get(tag)?.close();
           return new Promise<boolean>((resolve) => {
             try {
@@ -65,8 +66,8 @@ export const installNotifications = Effect.fn("desktop.ipc.installNotifications"
                 body: input.body,
                 // Electron 44's UNNotification backend supports buttons with hasReply;
                 // the NotificationAction docs still describe the older macOS backend.
-                actions: input.actions.map((text) => ({ type: "button", text })),
-                hasReply: input.hasReply,
+                actions: windowsQuestion ? [] : input.actions.map((text) => ({ type: "button", text })),
+                hasReply: !windowsQuestion && input.hasReply,
                 replyPlaceholder: "Your answer",
                 silent: true,
               });
@@ -89,8 +90,36 @@ export const installNotifications = Effect.fn("desktop.ipc.installNotifications"
               watchWindow(window);
               notification.on("show", () => resolve(true));
               notification.on("failed", close);
-              notification.on("close", close);
-              notification.on("click", () => respond({ id: input.id, type: "click" }));
+              let choosing = false;
+              notification.on("close", () => {
+                if (!choosing) close();
+              });
+              notification.on("click", () => {
+                if (choosing || closed) return;
+                if (!input.chatQuestion || input.actions.length === 0) {
+                  respond({ id: input.id, type: "click" });
+                  return;
+                }
+                // Windows lacks Electron notification action callbacks. The same small
+                // chooser is available by clicking the body on macOS.
+                choosing = true;
+                const cancelId = input.actions.length + 1;
+                void Electron.dialog.showMessageBox({
+                  title: input.title,
+                  message: input.body,
+                  buttons: [...input.actions, "Open chat", "Cancel"],
+                  cancelId,
+                  defaultId: cancelId,
+                  noLink: true,
+                }).then(({response}) => {
+                  if (closed || pending.get(tag)?.id !== input.id) return;
+                  if (response >= 0 && response < input.actions.length) {
+                    respond({id:input.id, type:"action", actionIndex:response});
+                  } else if (response === input.actions.length) {
+                    respond({id:input.id,type:"click"});
+                  } else close();
+                }).catch(close);
+              });
               notification.on("action", (event) => {
                 if (
                   Number.isInteger(event.actionIndex) &&

@@ -230,6 +230,7 @@ import { registerSettleAndAdvance } from "../settleAndAdvance";
 import { startNewThreadFromContext } from "../lib/chatThreadActions";
 import { useClientSettings } from "../hooks/useSettings";
 import { useCopyToClipboard } from "../hooks/useCopyToClipboard";
+import { questionAlertKey, useChatQuestionAlerts } from "../hooks/useChatQuestionAlerts";
 import { useLocalStorage } from "../hooks/useLocalStorage";
 import { useAtomCommand } from "../state/use-atom-command";
 import { SidebarChatTabs, chatTabDropAt } from "./sidebar/SidebarChatTabs";
@@ -6717,6 +6718,7 @@ export default memo(function Sidebar() {
     },
   );
 
+  const [alertChats, setAlertChats] = useChatQuestionAlerts();
   const handleThreadContextMenu = useStableCallback(
     (threadRef: ScopedThreadRef, position: { x: number; y: number }) => {
       void (async () => {
@@ -6815,7 +6817,16 @@ export default memo(function Sidebar() {
             return peer === null ? null : privateLabel("Chat", peer.id, peer.title);
           },
         }) as unknown as ReadonlyArray<ContextMenuItem<LinkMenuItemId>>;
+        const platform = window.desktopBridge?.getClientPlatform?.();
+        const alertKey = questionAlertKey(threadRef.environmentId, threadRef.threadId);
+        const alertsOn = alertChats.includes(alertKey);
         const appearanceAndLinkItems = [
+          ...(platform === "darwin" || platform === "win32"
+            ? [{
+                id: "question-alerts" as const,
+                label: alertsOn ? "Turn off question alerts for this chat" : "Answer questions in notifications",
+              }]
+            : []),
           ...(appAtomRegistry.get(
             threadEnvironment.setAppearance.permissionAtom(thread.environmentId),
           )
@@ -6825,7 +6836,7 @@ export default memo(function Sidebar() {
         ];
         const clicked = await settlePromise(() =>
           api.contextMenu.show<
-            ThreadActionMenuId | ChatTabMenuId | LinkMenuItemId | "open-beside" | "change-look"
+            ThreadActionMenuId | ChatTabMenuId | LinkMenuItemId | "open-beside" | "change-look" | "question-alerts"
           >(
             [
               ...(routeThreadRef &&
@@ -6846,6 +6857,13 @@ export default memo(function Sidebar() {
           ),
         );
         if (clicked._tag === "Failure" || clicked.value === null) return;
+        if (clicked.value === "question-alerts") {
+          setAlertChats((current) => {
+            const others = current.filter((key) => key !== alertKey);
+            return alertsOn ? others : [...others, alertKey];
+          });
+          return;
+        }
         if (clicked.value === "change-look") {
           setLookDialogFor(threadRef);
           return;

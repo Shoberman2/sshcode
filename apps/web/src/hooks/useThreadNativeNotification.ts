@@ -82,6 +82,7 @@ export function useThreadNativeNotification() {
       environmentId,
       threadId,
       requestId,
+      selectedQuestion = false,
       title,
       body,
       onNotification,
@@ -90,6 +91,7 @@ export function useThreadNativeNotification() {
       environmentId: EnvironmentId;
       threadId: ThreadId;
       requestId: RuntimeRequestId | undefined;
+      selectedQuestion?: boolean;
       title: string;
       body: string;
       onNotification: (
@@ -99,8 +101,9 @@ export function useThreadNativeNotification() {
       openChat: () => void;
     }) => {
       const bridge = window.desktopBridge;
+      const platform = bridge?.getClientPlatform?.();
       if (
-        bridge?.getClientPlatform?.() !== "darwin" ||
+        !bridge || (platform !== "darwin" && !(selectedQuestion && platform === "win32")) ||
         !bridge.showNotification ||
         !bridge.closeNotification ||
         !bridge.onNotificationResponse
@@ -108,7 +111,7 @@ export function useThreadNativeNotification() {
         return false;
 
       const id = randomUUID();
-      const tag = `${environmentId}:${threadId}`;
+      const tag = selectedQuestion ? JSON.stringify([environmentId, threadId]) : `${environmentId}:${threadId}`;
       let closed = false;
       let fallback: Notification | undefined;
       let unsubscribe: (() => void) | undefined;
@@ -173,7 +176,9 @@ export function useThreadNativeNotification() {
           if (
             current.type === "question" &&
             original.type === "question" &&
-            current.question.id === original.question.id
+            current.question.id === original.question.id &&
+            current.body === original.body &&
+            JSON.stringify(current.actions) === JSON.stringify(original.actions)
           ) {
             const option =
               response.type === "action" ? original.actions[response.actionIndex] : undefined;
@@ -234,7 +239,8 @@ export function useThreadNativeNotification() {
           shown = await bridge.showNotification!({
             id,
             tag,
-            title,
+            title: selectedQuestion ? body : title,
+            ...(selectedQuestion && request?.type === "question" ? { chatQuestion: true } : {}),
             body: request?.body ?? body,
             actions: request?.actions.map((action) => action.label) ?? [],
             hasReply: request?.hasReply ?? false,
@@ -246,7 +252,7 @@ export function useThreadNativeNotification() {
         unsubscribe();
         unsubscribe = undefined;
         if (
-          !hasDesktopNotifications(getClientSettings().notificationMode) ||
+          (!selectedQuestion && !hasDesktopNotifications(getClientSettings().notificationMode)) ||
           (document.visibilityState === "visible" && document.hasFocus()) ||
           typeof Notification === "undefined" ||
           Notification.permission !== "granted"

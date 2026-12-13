@@ -20,6 +20,7 @@ import {
 } from "lucide-react";
 import { useCallback, useEffect, useRef } from "react";
 
+import { questionAlertKey, useChatQuestionAlerts } from "../hooks/useChatQuestionAlerts";
 import { getClientSettings, useClientSettings } from "../hooks/useSettings";
 import {
   useThreadNativeNotification,
@@ -42,6 +43,8 @@ import { toastManager } from "./ui/toast";
 
 export function ThreadNotificationCoordinator() {
   const environmentIds = useEnvironmentIds();
+  const [alertChats] = useChatQuestionAlerts();
+  const anySelected = alertChats.length > 0;
   const mode = useClientSettings((settings) => settings.notificationMode);
   const inAppNotificationsEnabled = useClientSettings(
     (settings) => settings.inAppNotificationsEnabled,
@@ -81,7 +84,7 @@ export function ThreadNotificationCoordinator() {
       setNotificationBadge(0);
     };
     clear();
-    if (!hasDesktopNotifications(mode)) return;
+    if (!hasDesktopNotifications(mode) && !anySelected) return;
     const unsubscribe = window.desktopBridge?.onNotificationBadgeClear?.(clear);
     window.addEventListener("focus", clear);
     return () => {
@@ -89,7 +92,7 @@ export function ThreadNotificationCoordinator() {
       window.removeEventListener("focus", clear);
       clear();
     };
-  }, [mode]);
+  }, [mode, anySelected]);
 
   useEffect(() => {
     if (!hasNotificationSound(mode)) return;
@@ -99,14 +102,15 @@ export function ThreadNotificationCoordinator() {
       document.removeEventListener("pointerdown", unlockNotificationAudio);
       document.removeEventListener("keydown", unlockNotificationAudio);
     };
-  }, [mode]);
+  }, [mode, anySelected]);
 
-  if (mode === "off" && !inAppNotificationsEnabled) return null;
+  if (mode === "off" && !inAppNotificationsEnabled && !anySelected) return null;
 
   return environmentIds.map((environmentId) => (
     <EnvironmentNotifications
       key={environmentId}
       environmentId={environmentId}
+      alertChats={alertChats}
       onNotification={onNotification}
     />
   ));
@@ -139,8 +143,10 @@ interface NotificationState {
 
 function EnvironmentNotifications({
   environmentId,
+  alertChats,
   onNotification,
 }: {
+  alertChats: readonly string[];
   environmentId: EnvironmentId;
   onNotification: (
     environmentId: EnvironmentId,
@@ -163,6 +169,7 @@ function EnvironmentNotifications({
   const { environmentId: activeEnvironmentId, threadId: activeThreadId } = useParams({
     strict: false,
   });
+  const questionHandles = useRef(new Map<ThreadId, {request: string; handle: ThreadNotificationHandle}>());
   const previous = useRef(new Map<ThreadId, NotificationState>());
   const reconnecting = useRef(false);
 
@@ -171,6 +178,8 @@ function EnvironmentNotifications({
       reconnecting.current = true;
       return;
     }
+    const selected = new Set(alertChats);
+    const activeQuestions = new Set<ThreadId>();
     const resumed = reconnecting.current;
     reconnecting.current = false;
     const next = new Map<ThreadId, NotificationState>();
@@ -193,6 +202,13 @@ function EnvironmentNotifications({
         botThreadIds.has(rawThread.id)
       ) {
         continue;
+      }
+      const selectedChat = selected.has(questionAlertKey(environmentId, rawThread.id));
+      const oldQuestion = questionHandles.current.get(rawThread.id);
+      if (oldQuestion && selectedChat && rawThread.archivedAt === null &&
+          rawThread.pendingRuntimeRequest?.id === oldQuestion.request &&
+          rawThread.snoozedUntil == null) {
+        activeQuestions.add(rawThread.id);
       }
       const last = previous.current.get(rawThread.id);
       // After reconnect, compare only a run we saw in progress. Other rows establish a baseline.
@@ -240,6 +256,8 @@ function EnvironmentNotifications({
             : null;
       if (!kind) continue;
       const title = threadNotificationTitle(kind, status, requestId);
+      const selectedQuestion = selectedChat && title === "Question" && status === "input" &&
+        rawThread.pendingRuntimeRequest?.kind === "user_input" && !!requestId;
       if (notificationSoundPlays({ notificationMode: mode, notificationSoundEvents }, kind)) {
         void playNotificationSound(kind, () => notificationSoundPlays(getClientSettings(), kind));
       }
@@ -284,7 +302,7 @@ function EnvironmentNotifications({
         continue;
       }
       if (
-        !hasDesktopNotifications(mode) ||
+        (!hasDesktopNotifications(mode) && !selectedQuestion) ||
         (document.visibilityState === "visible" && document.hasFocus())
       )
         continue;
@@ -305,7 +323,14 @@ function EnvironmentNotifications({
               : undefined,
           title,
           body: thread.title,
-          onNotification,
+          selectedQuestion,
+          onNotification: selectedQuestion && requestId
+            ? (env, handle) => {
+                activeQuestions.add(thread.id);
+                questionHandles.current.set(thread.id, {request: requestId, handle});
+                return onNotification(env, handle);
+              }
+            : onNotification,
           openChat,
         })
       )
@@ -326,10 +351,16 @@ function EnvironmentNotifications({
         // Some browsers expose Notification but reject desktop presentation.
       }
     }
+    for (const [threadId, item] of questionHandles.current) {
+      if (activeQuestions.has(threadId)) continue;
+      item.handle.close();
+      questionHandles.current.delete(threadId);
+    }
     previous.current = next;
   }, [
     activeEnvironmentId,
     activeThreadId,
+    alertChats,
     botThreadIds,
     environmentId,
     inAppNotificationsEnabled,
