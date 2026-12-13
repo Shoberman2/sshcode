@@ -694,7 +694,11 @@ export const make = Effect.fn("LinkFolderReader.make")(function* (
   const runLsFiles = (repo: { workTree: string; gitDir: string; cwd: string }) =>
     Effect.gen(function* () {
       const topLevel = yield* runGit(repo, ["rev-parse", "--show-toplevel"], 64 * 1024);
-      if (topLevel === null || topLevel.replace(/\n$/, "") !== repo.workTree) {
+      // Git for Windows reports C:/... while realpath returns C:\... . Match only
+      // separators, keeping every directory component and its casing exact.
+      const reported = topLevel?.replace(platform === "win32" ? /\r?\n$/ : /\n$/, "");
+      const nativeRoot = platform === "win32" ? reported?.replaceAll("/", "\\") : reported;
+      if (nativeRoot !== repo.workTree) {
         return { ok: false } satisfies RepoEvaluation;
       }
       const listing = yield* runGit(
