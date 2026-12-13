@@ -28,7 +28,8 @@ import { useAtomValue } from "@effect/atom-react";
 import { providerHealthNotice } from "@t3tools/client-runtime/providerHealth";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { InlineButton } from "../ui/button";
-import type { ReactNode } from "react";
+import { useEffect, type ReactNode } from "react";
+import { formatBytes } from "../../lib/formatBytes";
 
 import { usePrimarySettings } from "../../hooks/useSettings";
 import { useNowMinute } from "../../hooks/useNowMinute";
@@ -39,7 +40,7 @@ import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { formatContextWindowCompactionMessage } from "./ContextWindowMeter.logic";
 import { ThreadDetailsSection } from "./ThreadDetailsSection";
 
-import { AuthDiagnosticsReadScope } from "@t3tools/contracts";
+import { AuthDiagnosticsReadScope, AuthOrchestrationReadScope } from "@t3tools/contracts";
 import { formatUsageRunOut, threadUsageRows } from "@t3tools/shared/usageFormat";
 import { useEnvironmentQuery } from "../../state/query";
 import { serverEnvironment } from "../../state/server";
@@ -318,6 +319,79 @@ export function ThreadDetailsChatUsage({
 }
 
 /** One label, hairline, and value row; the whole row opens the details tooltip. */
+export function ThreadDetailsMachineUsage({
+  environmentId,
+}: {
+  readonly environmentId: EnvironmentId;
+}) {
+  const canRead = useEnvironmentScope(environmentId, AuthOrchestrationReadScope);
+  const { data, error, refresh } = useEnvironmentQuery(
+    canRead ? serverEnvironment.hostResources({ environmentId, input: {} }) : null,
+  );
+  useEffect(() => {
+    if (!canRead) return;
+    const update = () => {
+      if (!document.hidden) refresh();
+    };
+    const timer = window.setInterval(update, 10_000);
+    document.addEventListener("visibilitychange", update);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", update);
+    };
+  }, [canRead, refresh]);
+
+  if (!data || error) return null;
+  const { cpuUtilization, cpuCount, totalMemoryBytes, availableMemoryBytes, homeDiskFreeBytes } =
+    data;
+  const cpu = cpuUtilization === null ? null : Math.round(cpuUtilization * 100);
+  const used = totalMemoryBytes - availableMemoryBytes;
+  const memory = totalMemoryBytes > 0 ? (used / totalMemoryBytes) * 100 : null;
+  return (
+    <ThreadDetailsSection
+      headingId="thread-details-machine-heading"
+      title="Machine usage"
+      showHeading={false}
+    >
+      <div className="grid grid-cols-[auto_minmax(3rem,1fr)_auto] gap-x-3 text-xs">
+        <UsageRow
+          label="CPU"
+          fill={cpu}
+          tone={null}
+          value={cpu === null ? "—" : `${cpu}%`}
+          tooltip={
+            cpu === null ? "CPU usage unavailable" : `Usage across ${cpuCount} logical processors`
+          }
+        />
+        <UsageRow
+          label="Memory"
+          fill={memory}
+          tone={null}
+          value={
+            memory === null
+              ? "—"
+              : `${+(used / 1024 ** 3).toFixed(1)} / ${+(totalMemoryBytes / 1024 ** 3).toFixed(1)} GB`
+          }
+          tooltip={
+            memory === null
+              ? "Memory usage unavailable"
+              : `${formatBytes(availableMemoryBytes)} available on this machine`
+          }
+        />
+        {homeDiskFreeBytes !== undefined ? (
+          <UsageRow
+            label="Disk"
+            fill={null}
+            tone={null}
+            value={`${formatBytes(homeDiskFreeBytes)} free`}
+            tooltip="Free space on the drive containing the home folder"
+          />
+        ) : null}
+      </div>
+    </ThreadDetailsSection>
+  );
+}
+
 function UsageRow({
   label,
   fill,

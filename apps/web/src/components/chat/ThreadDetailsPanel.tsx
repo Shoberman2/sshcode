@@ -24,6 +24,7 @@ import { ThreadAutomationsPanel } from "./ThreadAutomationsPanel";
 import { ThreadRelationshipsPanel } from "./ThreadRelationshipsControl";
 import {
   ThreadDetailsContext,
+  ThreadDetailsMachineUsage,
   ThreadDetailsChatUsage,
   ThreadDetailsUsage,
   type ThreadDetailsUsageInput,
@@ -217,6 +218,7 @@ export function ThreadDetailsPanel(props: ThreadDetailsPanelProps) {
           {props.usage && !props.draftId ? (
             <ThreadDetailsChatUsage environmentId={props.environmentId} threadId={props.threadId} />
           ) : null}
+          <ThreadDetailsMachineUsage environmentId={props.environmentId} />
         </>
       )}
     </ThreadDetailsCard>

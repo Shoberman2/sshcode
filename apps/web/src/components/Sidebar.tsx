@@ -5560,6 +5560,24 @@ export default memo(function Sidebar() {
   );
   const dropThreadContextDrag = useCallback(
     (point: { x: number; y: number }) => {
+      if (
+        isElectron &&
+        (point.x < 0 ||
+          point.y < 0 ||
+          point.x >= window.innerWidth ||
+          point.y >= window.innerHeight)
+      ) {
+        const key = contextDragKeyRef.current;
+        const ref = key ? parseScopedThreadKey(key) : null;
+        if (ref) {
+          const { environmentId, threadId } = buildThreadRouteParams(ref);
+          window.open(
+            `#/${encodeURIComponent(environmentId)}/${encodeURIComponent(threadId)}`,
+            "sshcode-chat",
+          );
+        }
+        return true;
+      }
       const overTab = chatTabDropAt(chatTabStripRef.current, point);
       if (overTab !== null) {
         const tab =

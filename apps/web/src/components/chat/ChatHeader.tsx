@@ -632,8 +632,8 @@ export const ChatHeader = memo(function ChatHeader({
               : memberListShown
                 ? 8
                 : sideChatControlShown
-                  ? 128
-                  : 96,
+                  ? 160
+                  : 128,
           }}
         >
           <ComputerUseStatus
@@ -717,7 +717,7 @@ export const ChatHeader = memo(function ChatHeader({
       ref={breadcrumbContainerRef}
       className={cn(
         "flex min-w-0 flex-1 items-center gap-2 sm:gap-3",
-        rightPanelOpen ? "pr-10" : inSplitPane ? "pr-2" : sideChatControlShown ? "pr-32" : "pr-24",
+        rightPanelOpen ? "pr-10" : inSplitPane ? "pr-2" : sideChatControlShown ? "pr-40" : "pr-32",
       )}
       onContextMenu={handleHeaderContextMenu}
     >

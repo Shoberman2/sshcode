@@ -1,4 +1,5 @@
-import { InfoIcon, PanelBottomIcon, PanelRightIcon } from "lucide-react";
+import { Button } from "../ui/button";
+import { SettingsIcon, InfoIcon, PanelBottomIcon, PanelRightIcon } from "lucide-react";
 import { Maximize2, Minimize2 } from "lucide";
 import { MorphIcon } from "~/components/MorphIcon";
 import { memo, type ReactElement, type ReactNode, type Ref } from "react";
@@ -13,6 +14,7 @@ export interface PanelLayoutControlsProps {
   sideChatControl?: ReactNode;
   /** Split view menu button, when two chats are open. */
   splitViewControl?: ReactNode;
+  onOpenSettings?: () => void;
   showThreadPanelControl?: boolean;
   showTerminalControl?: boolean;
   showRightPanelControl?: boolean;
@@ -36,6 +38,7 @@ export interface PanelLayoutControlsProps {
 export const PanelLayoutControls = memo(function PanelLayoutControls({
   sideChatControl = null,
   splitViewControl = null,
+  onOpenSettings,
   showThreadPanelControl = true,
   showTerminalControl = true,
   showRightPanelControl = true,
@@ -136,6 +139,18 @@ export const PanelLayoutControls = memo(function PanelLayoutControls({
               ? `Toggle right panel${rightPanelShortcutLabel ? ` (${rightPanelShortcutLabel})` : ""}`
               : rightPanelUnavailableLabel}
           </TooltipPopup>
+        </Tooltip>
+      ) : null}
+      {onOpenSettings ? (
+        <Tooltip>
+          <TooltipTrigger
+            render={
+              <Button size="icon-sm" variant="ghost" aria-label="Settings" onClick={onOpenSettings}>
+                <SettingsIcon />
+              </Button>
+            }
+          />
+          <TooltipPopup side="bottom">Settings</TooltipPopup>
         </Tooltip>
       ) : null}
     </div>

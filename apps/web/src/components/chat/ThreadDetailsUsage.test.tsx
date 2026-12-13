@@ -5,18 +5,32 @@ import { act, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { expect, it, vi } from "vite-plus/test";
 
-const state = vi.hoisted(() => ({ clear: vi.fn() }));
+const state = vi.hoisted(() => ({ clear: vi.fn(), refresh: vi.fn() }));
 vi.mock("@effect/atom-react", () => ({ useAtomValue: () => true }));
 vi.mock("../../state/use-atom-command", () => ({ useAtomCommand: () => state.clear }));
 vi.mock("../../state/server", () => ({
-  serverEnvironment: { refreshProviders: { permissionAtom: () => true } },
+  serverEnvironment: {
+    hostResources: () => true,
+    refreshProviders: { permissionAtom: () => true },
+  },
 }));
-vi.mock("../../state/query", () => ({ useEnvironmentQuery: () => ({}) }));
+vi.mock("../../state/query", () => ({
+  useEnvironmentQuery: () => ({
+    data: {
+      cpuUtilization: 0.32,
+      cpuCount: 8,
+      totalMemoryBytes: 24 * 1024 ** 3,
+      availableMemoryBytes: 5.5 * 1024 ** 3,
+      homeDiskFreeBytes: 0,
+    },
+    refresh: state.refresh,
+  }),
+}));
 vi.mock("../../state/session", () => ({ useEnvironmentScope: () => true }));
 vi.mock("../../hooks/useSettings", () => ({ usePrimarySettings: () => "locale" }));
 vi.mock("../../hooks/useNowMinute", () => ({ useNowMinute: () => "2026-11-03T20:00" }));
 
-import { ThreadDetailsUsage } from "./ThreadDetailsUsage";
+import { ThreadDetailsMachineUsage, ThreadDetailsUsage } from "./ThreadDetailsUsage";
 import { EnvironmentId } from "@t3tools/contracts";
 
 it("shows the shared recent forecast in the limit row details", async () => {
@@ -204,6 +218,39 @@ it("shows saved limit windows with one reading timestamp and falls back to Unava
   } finally {
     act(() => root.unmount());
     container.remove();
+    vi.unstubAllGlobals();
+  }
+});
+
+it("shows machine usage and refreshes only while visible and mounted", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  vi.useFakeTimers();
+  const hidden = vi.spyOn(document, "hidden", "get").mockReturnValue(false);
+  const container = document.createElement("div");
+  const root = createRoot(container);
+  try {
+    await act(async () =>
+      root.render(<ThreadDetailsMachineUsage environmentId={EnvironmentId.make("qa")} />),
+    );
+    expect(container.textContent).toContain("32%");
+    expect(container.textContent).toContain("18.5 / 24 GB");
+    expect(container.textContent).toContain("0 B free");
+    vi.advanceTimersByTime(10_000);
+    expect(state.refresh).toHaveBeenCalledTimes(1);
+    hidden.mockReturnValue(true);
+    vi.advanceTimersByTime(20_000);
+    expect(state.refresh).toHaveBeenCalledTimes(1);
+    hidden.mockReturnValue(false);
+    document.dispatchEvent(new Event("visibilitychange"));
+    expect(state.refresh).toHaveBeenCalledTimes(2);
+    await act(async () => root.render(null));
+    vi.advanceTimersByTime(10_000);
+    document.dispatchEvent(new Event("visibilitychange"));
+    expect(state.refresh).toHaveBeenCalledTimes(2);
+  } finally {
+    await act(async () => root.unmount());
+    hidden.mockRestore();
+    vi.useRealTimers();
     vi.unstubAllGlobals();
   }
 });

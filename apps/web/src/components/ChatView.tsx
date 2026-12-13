@@ -2242,6 +2242,7 @@ export default function ChatView(props: ChatViewProps) {
   } = readComposerDraftStore();
   const timestampFormat = settings.timestampFormat;
   const navigate = useNavigate();
+  const openChatSettings = useStableCallback(() => void navigate({ to: "/settings" }));
   // Only a citation link into this chat selects anything, so other navigations
   // never re-render it (a kept, hidden chat would otherwise render on reveal).
   const citationLocation = useLocation({
@@ -13589,6 +13590,7 @@ export default function ChatView(props: ChatViewProps) {
   const panelToggleControls = (
     <PanelLayoutControls
       {...panelToggleControlProps}
+      onOpenSettings={openChatSettings}
       splitViewControl={splitPane?.splitMenuControl}
       sideChatControl={
         <SideChatControl
@@ -13710,7 +13712,7 @@ export default function ChatView(props: ChatViewProps) {
               className={cn(
                 "pointer-events-none fixed top-[var(--workspace-controls-top)] right-[var(--workspace-controls-right)] h-[var(--workspace-topbar-height)] [-webkit-app-region:no-drag]",
                 // Room for the side chat's control beside the panel toggles.
-                sideChatKind !== null || sideChat.session !== null ? "w-36" : "w-28",
+                sideChatKind !== null || sideChat.session !== null ? "w-44" : "w-36",
               )}
             />
           ) : null}
@@ -13727,8 +13729,8 @@ export default function ChatView(props: ChatViewProps) {
                   : inSplitPane && splitPane?.controls != null
                     ? "pr-2"
                     : sideChatKind !== null || sideChat.session !== null
-                      ? "pr-32"
-                      : "pr-24"
+                      ? "pr-40"
+                      : "pr-32"
               }
             />
           ) : homeBot ? (

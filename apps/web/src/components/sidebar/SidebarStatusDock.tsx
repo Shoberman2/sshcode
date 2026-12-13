@@ -20,7 +20,7 @@ import {
   limitPoolIconUrl,
 } from "@t3tools/shared/usageLimits";
 import { useNavigate } from "@tanstack/react-router";
-import { BellIcon } from "lucide-react";
+import { BellIcon, ChartNoAxesColumnIcon } from "lucide-react";
 import { memo, type ReactNode, useCallback, useMemo, useState } from "react";
 
 import { useNowMinuteMs } from "../../hooks/useNowMinute";
@@ -129,8 +129,7 @@ function LimitRing({ ring, now, onOpen }: { ring: StatusRing; now: number; onOpe
 }
 
 /**
- * The sidebar's bottom bar: a ring per subscription plan at the left, as on the phone's
- * status row, then the count of chats waiting for the user and the `trailing` controls.
+ * The sidebar's bottom bar: notifications and utilities on the left, plan limits and Usage on the right.
  */
 export const SidebarStatusDock = memo(function SidebarStatusDock(props: {
   readonly needsYouCount: number;
@@ -162,7 +161,7 @@ export const SidebarStatusDock = memo(function SidebarStatusDock(props: {
     (rings: HTMLDivElement) =>
       observeResize(rings, ([entry]) => {
         if (!entry) return;
-        const width = entry.contentRect.width;
+        const width = entry.contentRect.width - 34;
         setRoom(Math.max(1, Math.min(RING_LIMIT, Math.floor(width / RING_SLOT))));
       }),
     [],
@@ -197,36 +196,6 @@ export const SidebarStatusDock = memo(function SidebarStatusDock(props: {
       data-sidebar="status-dock"
       className="flex h-11 shrink-0 items-center gap-0.5 border-t border-sidebar-border/60 ps-2 pe-2"
     >
-      <div ref={observeRoom} className="flex min-w-0 flex-1 items-center overflow-hidden">
-        {visible.shown.map((ring) => (
-          <LimitRing
-            key={ring.key}
-            ring={ring}
-            now={now}
-            // A provider's plans drawn as one ring open on the first of them.
-            onOpen={() => openUsage(ring.limits.pool.key)}
-          />
-        ))}
-        {visible.more > 0 ? (
-          <Tooltip>
-            <TooltipTrigger
-              render={
-                <button
-                  type="button"
-                  aria-label={`${visible.more} more ${visible.more === 1 ? "plan" : "plans"}. Open limits.`}
-                  onClick={() => openUsage(null)}
-                  className="flex h-8 min-w-8 shrink-0 cursor-pointer items-center justify-center rounded-(--control-radius) px-1.5 text-xs font-medium text-sidebar-muted-foreground/80 tabular-nums outline-hidden ring-ring transition-colors duration-100 hover:bg-sidebar-row-hover hover:text-sidebar-foreground focus-visible:ring-2 focus-visible:ring-inset motion-reduce:transition-none"
-                >
-                  +{visible.more}
-                </button>
-              }
-            />
-            <TooltipPopup side="top">
-              {visible.more} more {visible.more === 1 ? "plan" : "plans"} on Usage
-            </TooltipPopup>
-          </Tooltip>
-        ) : null}
-      </div>
       <Tooltip>
         <TooltipTrigger
           render={
@@ -253,6 +222,57 @@ export const SidebarStatusDock = memo(function SidebarStatusDock(props: {
         </TooltipPopup>
       </Tooltip>
       {props.trailing}
+      <div ref={observeRoom} className="flex min-w-0 flex-1 items-center justify-end">
+        <div className="flex max-w-full items-center overflow-x-auto [scrollbar-width:none] rounded-lg border border-sidebar-border bg-sidebar-row-hover/50">
+          {visible.shown.map((ring) => (
+            <LimitRing
+              key={ring.key}
+              ring={ring}
+              now={now}
+              // A provider's plans drawn as one ring open on the first of them.
+              onOpen={() => openUsage(ring.limits.pool.key)}
+            />
+          ))}
+          {visible.more > 0 ? (
+            <Tooltip>
+              <TooltipTrigger
+                render={
+                  <button
+                    type="button"
+                    aria-label={`${visible.more} more ${visible.more === 1 ? "plan" : "plans"}. Open limits.`}
+                    onClick={() => openUsage(null)}
+                    className="flex h-8 min-w-8 shrink-0 cursor-pointer items-center justify-center rounded-(--control-radius) px-1.5 text-xs font-medium text-sidebar-muted-foreground/80 tabular-nums outline-hidden ring-ring transition-colors duration-100 hover:bg-sidebar-row-hover hover:text-sidebar-foreground focus-visible:ring-2 focus-visible:ring-inset motion-reduce:transition-none"
+                  >
+                    +{visible.more}
+                  </button>
+                }
+              />
+              <TooltipPopup side="top">
+                {visible.more} more {visible.more === 1 ? "plan" : "plans"} on Usage
+              </TooltipPopup>
+            </Tooltip>
+          ) : null}
+
+          <Tooltip>
+            <TooltipTrigger
+              render={
+                <button
+                  type="button"
+                  aria-label="Usage"
+                  className="flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-lg text-sidebar-muted-foreground hover:bg-sidebar-row-hover hover:text-sidebar-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+                  onClick={() => {
+                    if (isMobile) setOpenMobile(false);
+                    void navigate({ to: "/usage" });
+                  }}
+                >
+                  <ChartNoAxesColumnIcon className="size-4" />
+                </button>
+              }
+            />
+            <TooltipPopup side="top">Usage</TooltipPopup>
+          </Tooltip>
+        </div>
+      </div>
     </div>
   );
 });

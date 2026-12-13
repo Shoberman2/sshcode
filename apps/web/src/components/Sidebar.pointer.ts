@@ -91,6 +91,8 @@ export class SidebarPointerSensor {
         return;
       }
       this.phase = "dragging";
+      // Keep receiving the release when a chat is dragged off the window.
+      this.document.documentElement?.setPointerCapture?.(event.pointerId);
       this.document.addEventListener("click", this.suppressClick, { capture: true });
       this.document.addEventListener("selectionchange", this.clearSelection);
       this.clearSelection();
@@ -127,6 +129,9 @@ export class SidebarPointerSensor {
     if (this.phase === "finished") return;
     const aborted = this.phase === "pending";
     this.phase = "finished";
+    if (this.document.documentElement?.hasPointerCapture?.(this.pointer.pointerId)) {
+      this.document.documentElement.releasePointerCapture(this.pointer.pointerId);
+    }
     this.document.removeEventListener("pointermove", this.move, { capture: true });
     this.document.removeEventListener("pointerup", this.end, { capture: true });
     this.document.removeEventListener("pointercancel", this.pointerCancel, { capture: true });

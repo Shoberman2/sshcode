@@ -177,8 +177,7 @@ function SidebarUtilityItem({
 
 /**
  * Settings, pull requests, usage and the update button. `inline` is the chat list's bottom
- * bar, where they follow the bell in the mock's order and the Back of a utility page is an
- * icon among them.
+ * bar, where the dock owns Usage and the desktop header owns Settings.
  */
 export const SidebarUtilityMenu = memo(function SidebarUtilityMenu({
   inline = false,
@@ -230,28 +229,20 @@ export const SidebarUtilityMenu = memo(function SidebarUtilityMenu({
       <SidebarMenu className="w-auto shrink-0 flex-row items-center">
         {isOnUtilityPage ? (
           <SidebarUtilityItem icon={<ArrowLeftIcon />} label="Back" onClick={handleBackClick} />
-        ) : (
-          <>
-            {pullRequestsSupported ? (
-              <SidebarUtilityItem
-                icon={<PullRequestGlyph.pullRequest />}
-                label="Pull Requests"
-                onClick={handlePullRequestsClick}
-              />
-            ) : null}
-            <SidebarUtilityItem
-              icon={<ChartNoAxesColumnIcon />}
-              label="Usage"
-              isActive={isOnUsagePage}
-              onClick={handleUsageClick}
-            />
-            <SidebarUtilityItem
-              icon={<SettingsIcon />}
-              label="Settings"
-              onClick={handleSettingsClick}
-            />
-          </>
-        )}
+        ) : pullRequestsSupported ? (
+          <SidebarUtilityItem
+            icon={<PullRequestGlyph.pullRequest />}
+            label="Pull Requests"
+            onClick={handlePullRequestsClick}
+          />
+        ) : null}
+        {isMobile && !isOnUtilityPage ? (
+          <SidebarUtilityItem
+            icon={<SettingsIcon />}
+            label="Settings"
+            onClick={handleSettingsClick}
+          />
+        ) : null}
         <SidebarUpdatePill />
       </SidebarMenu>
     );

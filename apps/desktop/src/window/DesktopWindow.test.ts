@@ -26,6 +26,8 @@ vi.mock("electron", () => ({
     })),
   },
   screen: {
+    getCursorScreenPoint: () => ({ x: 1800, y: 940 }),
+    getDisplayNearestPoint: () => ({ workArea: { x: 0, y: 0, width: 1920, height: 1080 } }),
     getAllDisplays: vi.fn(() => [
       {
         bounds: { x: 0, y: 0, width: 1920, height: 1080 },
@@ -137,6 +139,7 @@ function makeFakeBrowserWindow() {
     isFullScreen: window.isFullScreen,
     isMaximized: window.isMaximized,
     isMinimized: window.isMinimized,
+    setWindowOpenHandler: webContents.setWindowOpenHandler,
     loadURL: window.loadURL,
     maximize: window.maximize,
     openDevTools: webContents.openDevTools,
@@ -637,6 +640,38 @@ describe("DesktopWindow", () => {
       }),
     );
   });
+
+  it.effect("opens a detached chat on its own route and ignores foreign and unrelated popups", () =>
+    Effect.gen(function* () {
+      const fake = makeFakeBrowserWindow();
+      const createCount = yield* Ref.make(0);
+      const mainWindow = yield* Ref.make<Option.Option<Electron.BrowserWindow>>(Option.none());
+      const createdWindowOptions: Electron.BrowserWindowConstructorOptions[] = [];
+      const layer = layerTest({
+        window: fake.window,
+        createCount,
+        mainWindow,
+        createdWindowOptions,
+      });
+      yield* Effect.gen(function* () {
+        const desktop = yield* DesktopWindow.DesktopWindow;
+        yield* desktop.createMain;
+        const open = fake.setWindowOpenHandler.mock.calls[0]?.[0];
+        for (const url of [
+          "https://example.com/#/env/thread",
+          "t3code-dev://app/#/settings",
+          "t3code-dev://app/#/env/thread%3A1",
+        ]) {
+          assert.deepEqual(open({ frameName: "sshcode-chat", url }), { action: "deny" });
+        }
+        yield* TestClock.adjust(1);
+        assert.equal(yield* Ref.get(createCount), 2);
+        assert.deepEqual(fake.loadURL.mock.calls.at(-1), ["t3code-dev://app/#/env/thread%3A1"]);
+        assert.equal(createdWindowOptions[1]?.x, 820);
+        assert.equal(createdWindowOptions[1]?.y, 300);
+      }).pipe(Effect.provide(layer));
+    }),
+  );
 
   it.effect("does not open a development window until the backend is ready", () =>
     Effect.gen(function* () {

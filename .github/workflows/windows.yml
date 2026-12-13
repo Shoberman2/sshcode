@@ -1,0 +1,80 @@
+name: SSHCode Windows desktop
+on:
+  push:
+    branches: [windows-desktop]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  installer:
+    runs-on: windows-2025
+    timeout-minutes: 60
+    env:
+      CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+      VERSION: '0.4.0'
+    steps:
+      - name: Enable long paths for the checkout
+        run: git config --global core.longpaths true
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            /*
+            !/.repos/
+          sparse-checkout-cone-mode: false
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-msvc
+      - name: Ensure MSVC Spectre libraries
+        run: |
+          $vs = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer'
+          $root = & "$vs\vswhere.exe" -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          if (!$root) { throw 'Missing MSVC' }
+          $tools = Get-ChildItem "$root\VC\Tools\MSVC" -Directory | Sort-Object { [version]$_.Name } -Descending | Select-Object -First 1
+          if (!(Test-Path "$tools\lib\spectre\x64")) {
+            $p = Start-Process "$vs\setup.exe" -ArgumentList "modify --installPath `"$root`" --add Microsoft.VisualStudio.Component.VC.Runtimes.x86.x64.Spectre --quiet --norestart" -Wait -PassThru
+            if ($p.ExitCode -ne 0) { throw "VS setup failed: $($p.ExitCode)" }
+          }
+      - uses: voidzero-dev/setup-vp@v1
+        with:
+          node-version-file: package.json
+          cache: true
+          run-install: true
+      - run: vp run --filter @t3tools/desktop ensure:electron
+      - name: Exercise chat invites and link controls
+        run: vp test run apps/server/src/link/LinkRelayHost.integration.test.ts apps/server/src/orchestration-v2/RemoteLinks.integration.test.ts apps/web/src/components/chat/RemoteLinkInviteDialog.test.tsx apps/web/src/components/settings/RemoteLinksSwitchSetting.test.tsx packages/shared/src/threadLinks.test.ts --maxWorkers=2
+      - run: node scripts/update-release-package-versions.ts "$env:VERSION"
+      - run: node scripts/build-desktop-artifact.ts --platform win --target nsis --arch x64 --build-version "$env:VERSION" --output-dir release
+      - name: Verify installation and launch
+        timeout-minutes: 6
+        run: |
+          $file = Get-Item "release/SSHCode-$env:VERSION-x64.exe"
+          $p = Start-Process $file.FullName -ArgumentList '/S' -PassThru
+          if (!$p.WaitForExit(120000) -or $p.ExitCode -ne 0) { throw 'Installation failed' }
+          $exe = Get-ChildItem "$env:LOCALAPPDATA\Programs" -Filter SSHCode.exe -Recurse | Select-Object -First 1
+          if (!$exe) { throw 'Installed SSHCode missing' }
+          $app = Start-Process $exe.FullName -PassThru
+          try {
+            $until = (Get-Date).AddSeconds(90)
+            while ((Get-Date) -lt $until) {
+              $app.Refresh()
+              if ($app.HasExited) { throw 'Early exit' }
+              if ($app.MainWindowHandle -ne 0 -and $app.Responding -and $app.MainWindowTitle -match 'SSHCode') { break }
+              Start-Sleep -Seconds 1
+            }
+            if (!$app.MainWindowHandle -or !$app.Responding -or $app.MainWindowTitle -notmatch 'SSHCode') { throw 'No responsive window' }
+            Write-Output "Responsive SSHCode window on Windows x64"
+          } finally {
+            if (!$app.HasExited) { $app.Kill($true) }
+          }
+          "$((Get-FileHash $file.FullName).Hash.ToLower())  $($file.Name)" | Set-Content "$($file.FullName).sha256" -Encoding ascii
+      - uses: actions/upload-artifact@v7
+        with:
+          name: SSHCode-Windows-x64
+          path: |
+            release/SSHCode-*-x64.exe
+            release/SSHCode-*-x64.exe.sha256
+          if-no-files-found: error
+          compression-level: 0

@@ -55,12 +55,12 @@ export function ChatTools({
           setOpen(true);
         }}
       >
-        Chat tools
+        Tools
       </Button>
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogPopup>
           <DialogHeader>
-            <DialogTitle>Chat tools</DialogTitle>
+            <DialogTitle>Tools</DialogTitle>
             <DialogDescription>
               Choose which MCP servers and skills this chat uses. Each follows its project and
               environment defaults until you change it.
