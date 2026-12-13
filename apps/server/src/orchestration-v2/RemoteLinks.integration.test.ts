@@ -513,7 +513,7 @@ live(
         rev: 1,
         name: "My chat",
         working: false,
-        folder: { label: fixture.cwd.split("/").at(-1)!, access: "read" },
+        folder: { label: fixture.cwd.split(/[\\/]/u).at(-1)!, access: "read" },
       });
       yield* remote.command({
         action: "set-policy",
@@ -640,7 +640,8 @@ live("a pasted Link grants writes only after approval and journals them for Undo
     assert.isFalse(yield* fs.exists(file));
 
     yield* remote.approved(linkId);
-    assert.isTrue((yield* remote.writeSharedFolder(linkId, args)).ok);
+    const written = yield* remote.writeSharedFolder(linkId, args);
+    assert.isTrue(written.ok, JSON.stringify(written));
     assert.equal(yield* fs.readFileString(file), args.content);
     assert.deepEqual(yield* remote.edits({ action: "undo-all", threadId: ids.a, linkId }), {
       available: false,

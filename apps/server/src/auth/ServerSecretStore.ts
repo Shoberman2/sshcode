@@ -10,6 +10,7 @@ import * as PlatformError from "effect/PlatformError";
 import * as Schema from "effect/Schema";
 import * as Semaphore from "effect/Semaphore";
 
+import { windowsLinkFile } from "./WindowsLinkFile.ts";
 import * as ServerConfig from "../config.ts";
 
 const secretStoreErrorContext = {
@@ -219,12 +220,19 @@ export const make = Effect.gen(function* () {
           ),
         );
         if (entry.type !== "File") return yield* denied;
-        const file = yield* fileSystem.open(secretPath, { flag: "r", noFollow: true });
+        const windowsLink = path.sep === "\\" && path.basename(secretPath).startsWith("link-");
+        if (windowsLink) {
+          yield* Effect.tryPromise({ try: () => windowsLinkFile(secretPath, "verify"), catch: () => denied });
+        }
+        const file = yield* fileSystem.open(secretPath, { flag: "r", noFollow: !windowsLink });
         const info = yield* file.stat;
         const uid = process.getuid?.();
         if (
           info.type !== "File" ||
-          (info.mode & 0o7777) !== 0o600 ||
+          (windowsLink
+            ? entry.dev !== info.dev || Option.isNone(entry.ino) ||
+              !Option.contains(info.ino, entry.ino.value) || !Option.contains(info.nlink, 1)
+            : (info.mode & 0o7777) !== 0o600) ||
           (uid !== undefined && Option.getOrUndefined(info.uid) !== uid) ||
           info.size > BigInt(maxBytes)
         ) {
@@ -286,15 +294,24 @@ export const make = Effect.gen(function* () {
           const tempPath = `${options?.durable ? secretPath.slice(0, -4) : secretPath}.${uuid}.tmp`;
           return Effect.gen(function* () {
             if (options?.durable) {
+              const windowsLink = path.sep === "\\" && name.startsWith("link-");
+              if (windowsLink) {
+                yield* Effect.tryPromise({
+                  try: () => windowsLinkFile(tempPath, "create"),
+                  catch: (cause) => new SecretStoreSecureError({ resource: "link credential", cause }),
+                });
+              }
               yield* Effect.scoped(
                 Effect.gen(function* () {
-                  const file = yield* fileSystem.open(tempPath, { flag: "wx", mode: 0o600 });
+                  const file = yield* fileSystem.open(tempPath, { flag: windowsLink ? "r+" : "wx", mode: 0o600 });
                   yield* fileSystem.chmod(tempPath, 0o600);
                   yield* file.writeAll(value);
                   yield* file.sync;
                 }),
               );
               yield* fileSystem.rename(tempPath, secretPath);
+              // Windows cannot fsync directory handles. The file was flushed before rename.
+              if (windowsLink) return;
               yield* Effect.scoped(
                 Effect.flatMap(
                   fileSystem.open(serverConfig.secretsDir, { flag: "r" }),

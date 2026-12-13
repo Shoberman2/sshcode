@@ -1,5 +1,6 @@
 // @effect-diagnostics-next-line nodeBuiltinImport:off -- SHA-256 hashing, random secret bytes, and constant-time digest comparison.
 import * as NodeCrypto from "node:crypto";
+import { windowsLinkFile } from "../auth/WindowsLinkFile.ts";
 
 import {
   AuthAccessTokenType,
@@ -234,6 +235,7 @@ export const makeLinkHost = (
     const path = yield* Path.Path;
     const env = yield* HostProcess.Environment;
     const hostname = yield* HostProcess.Hostname;
+    const platform = yield* HostProcess.Platform;
     const linkSwitch = yield* Effect.serviceOption(RemoteLinksSwitch);
     const requireGate = options.requireGate ?? alwaysOffLinkRequireGate;
 
@@ -268,6 +270,9 @@ export const makeLinkHost = (
       yield* fs.makeDirectory(options.stateDir, { recursive: true }).pipe(Effect.ignore);
       const tmp = `${statePath}.${randomBase64Url(8)}.tmp`;
       const payload = encodeState(data);
+      if (platform === "win32") {
+        yield* Effect.tryPromise(() => windowsLinkFile(tmp, "create"));
+      }
       yield* fs.writeFileString(tmp, payload, { mode: 0o600 });
       yield* fs.chmod(tmp, 0o600).pipe(Effect.ignore);
       yield* fs.rename(tmp, statePath);

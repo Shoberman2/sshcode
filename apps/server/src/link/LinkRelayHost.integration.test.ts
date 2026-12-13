@@ -29,6 +29,7 @@ import * as TestClock from "effect/testing/TestClock";
 import { HttpRouter, HttpServer, HttpServerRequest, HttpServerResponse } from "effect/http";
 import * as SqlClient from "effect/sql/SqlClient";
 
+import { windowsLinkFile } from "../auth/WindowsLinkFile.ts";
 import * as ServerSecretStore from "../auth/ServerSecretStore.ts";
 import * as SessionStore from "../auth/SessionStore.ts";
 import {
@@ -517,7 +518,11 @@ runLive(
       // 6. On-disk state file `link-host.json` is 0600 and stores ONLY hashed invite secret (never plaintext).
       const stateFile = NodePath.join(hostHome, "userdata", LINK_HOST_STATE_FILE);
       const stat = NodeFS.statSync(stateFile);
-      assert.strictEqual(stat.mode & 0o777, 0o600);
+      if (process.platform === "win32") {
+        yield* Effect.promise(() => windowsLinkFile(stateFile, "verify"));
+      } else {
+        assert.strictEqual(stat.mode & 0o777, 0o600);
+      }
       const stateText = NodeFS.readFileSync(stateFile, "utf8");
       assert.notInclude(stateText, inviteSecret);
 
